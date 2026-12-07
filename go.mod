@@ -3,12 +3,12 @@ module github.com/eumel8/storagecheck
 go 1.27.4
 
 require (
-	github.com/gookit/slog v0.7.1
+	github.com/gookit/slog v0.7.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
-	k8s.io/api v0.37.2
-	k8s.io/apimachinery v0.37.2
-	k8s.io/client-go v0.37.2
+	k8s.io/api v0.37.3
+	k8s.io/apimachinery v0.37.3
+	k8s.io/client-go v0.37.3
 )
 
 require (
@@ -34,8 +34,8 @@ require (
 	github.com/go-openapi/swag/yamlutils v0.27.1 // indirect
 	github.com/google/gnostic-models v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/gookit/color v1.6.1 // indirect
-	github.com/gookit/goutil v0.7.6 // indirect
+	github.com/gookit/color v1.6.3 // indirect
+	github.com/gookit/goutil v0.10.0 // indirect
 	github.com/gookit/gsr v0.1.1 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
