@@ -11,6 +11,8 @@ import (
         dto "github.com/prometheus/client_model/go"
         corev1 "k8s.io/api/core/v1"
         storagev1 "k8s.io/api/storage/v1"
+        "k8s.io/apimachinery/pkg/api/equality"
+        "k8s.io/apimachinery/pkg/api/resource"
         metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
         "k8s.io/apimachinery/pkg/runtime"
         "k8s.io/client-go/kubernetes/fake"
@@ -452,7 +454,7 @@ func TestDoStorageCheck(t *testing.T) {
 
                         done := make(chan struct{})
                         go func() {
-                                doStorageCheck(clientset, tt.namespace, tt.image, []string{})
+                                doStorageCheck(clientset, tt.namespace, tt.image, []string{}, defaultCheckResources())
                                 close(done)
                         }()
 
@@ -546,4 +548,85 @@ func getCounterValue(t *testing.T, counter prometheus.Counter) float64 {
                 t.Fatalf("Error writing metric: %v", err)
         }
         return metricDTO.GetCounter().GetValue()
+}
+
+func TestParseCheckResources(t *testing.T) {
+        tests := []struct {
+                name    string
+                value   string
+                want    corev1.ResourceRequirements
+                wantErr bool
+        }{
+                {
+                        name:  "empty value returns defaults",
+                        value: "",
+                        want:  defaultCheckResources(),
+                },
+                {
+                        name:  "requests only, no limits",
+                        value: `{"requests":{"cpu":"5m","memory":"16Mi"}}`,
+                        want: corev1.ResourceRequirements{
+                                Requests: corev1.ResourceList{
+                                        corev1.ResourceCPU:    resource.MustParse("5m"),
+                                        corev1.ResourceMemory: resource.MustParse("16Mi"),
+                                },
+                        },
+                },
+                {
+                        name:  "requests and memory limit",
+                        value: `{"limits":{"memory":"64Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}`,
+                        want: corev1.ResourceRequirements{
+                                Limits: corev1.ResourceList{
+                                        corev1.ResourceMemory: resource.MustParse("64Mi"),
+                                },
+                                Requests: corev1.ResourceList{
+                                        corev1.ResourceCPU:    resource.MustParse("10m"),
+                                        corev1.ResourceMemory: resource.MustParse("32Mi"),
+                                },
+                        },
+                },
+                {
+                        name:    "invalid JSON",
+                        value:   `{"requests":`,
+                        wantErr: true,
+                },
+                {
+                        name:    "invalid quantity",
+                        value:   `{"requests":{"cpu":"lots"}}`,
+                        wantErr: true,
+                },
+                {
+                        name:    "unknown field",
+                        value:   `{"request":{"cpu":"10m"}}`,
+                        wantErr: true,
+                },
+                {
+                        name:    "trailing JSON object",
+                        value:   `{} {"limits":{"memory":"64Mi"}}`,
+                        wantErr: true,
+                },
+                {
+                        name:    "trailing garbage",
+                        value:   `{"requests":{"cpu":"10m"}} trailing`,
+                        wantErr: true,
+                },
+        }
+
+        for _, tt := range tests {
+                t.Run(tt.name, func(t *testing.T) {
+                        got, err := parseCheckResources(tt.value)
+                        if tt.wantErr {
+                                if err == nil {
+                                        t.Errorf("Expected error, got %v", got)
+                                }
+                                return
+                        }
+                        if err != nil {
+                                t.Fatalf("Unexpected error: %v", err)
+                        }
+                        if !equality.Semantic.DeepEqual(got, tt.want) {
+                                t.Errorf("Expected %v, got %v", tt.want, got)
+                        }
+                })
+        }
 }

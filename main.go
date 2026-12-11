@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
@@ -77,6 +80,11 @@ func main() {
 	namespace := os.Getenv("NAMESPACE")
 	image := os.Getenv("CHECK_IMAGE")
 	imagePullSecretsEnv := os.Getenv("CHECK_IMAGE_PULL_SECRETS")
+	checkResources, err := parseCheckResources(os.Getenv("CHECK_RESOURCES"))
+	if err != nil {
+		log.Errorf("Invalid CHECK_RESOURCES: %v", err)
+		os.Exit(1)
+	}
 	var imagePullSecrets []string
 	if imagePullSecretsEnv != "" {
 		for _, secretName := range strings.Split(imagePullSecretsEnv, ",") {
@@ -145,7 +153,7 @@ func main() {
 	for {
 		// Clean up any existing resources from previous checks before proceeding
 		cleanupPreviousChecks(clientset, namespace)
-		doStorageCheck(clientset, namespace, image, imagePullSecrets)
+		doStorageCheck(clientset, namespace, image, imagePullSecrets, checkResources)
 		<-ticker.C
 	}
 }
@@ -254,7 +262,45 @@ func lookupStorageClass(clientset kubernetes.Interface) (string, error) {
 	return "", nil
 }
 
-func doStorageCheck(clientset kubernetes.Interface, namespace string, image string, imagePullSecretNames []string) {
+// defaultCheckResources are the check pod container resources used when
+// CHECK_RESOURCES is not set.
+func defaultCheckResources() corev1.ResourceRequirements {
+	return corev1.ResourceRequirements{
+		Limits: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("200m"),
+			corev1.ResourceMemory: resource.MustParse("200Mi"),
+		},
+		Requests: corev1.ResourceList{
+			corev1.ResourceCPU:    resource.MustParse("10m"),
+			corev1.ResourceMemory: resource.MustParse("12Mi"),
+		},
+	}
+}
+
+// parseCheckResources returns the check pod container resources from a JSON
+// encoded ResourceRequirements, e.g. {"requests":{"cpu":"10m","memory":"12Mi"}}.
+// An empty value returns defaultCheckResources.
+func parseCheckResources(value string) (corev1.ResourceRequirements, error) {
+	if strings.TrimSpace(value) == "" {
+		return defaultCheckResources(), nil
+	}
+	var resources corev1.ResourceRequirements
+	decoder := json.NewDecoder(strings.NewReader(value))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&resources); err != nil {
+		return corev1.ResourceRequirements{}, err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return corev1.ResourceRequirements{}, fmt.Errorf("unexpected trailing JSON data")
+		}
+		return corev1.ResourceRequirements{}, err
+	}
+	return resources, nil
+}
+
+func doStorageCheck(clientset kubernetes.Interface, namespace string, image string, imagePullSecretNames []string, resources corev1.ResourceRequirements) {
 
 	log.Infof("Perform a storage check")
 	var user = int64(1000)
@@ -345,16 +391,7 @@ func doStorageCheck(clientset kubernetes.Interface, namespace string, image stri
 							},
 						},
 					},
-					Resources: corev1.ResourceRequirements{
-						Limits: corev1.ResourceList{
-							corev1.ResourceCPU:    resource.MustParse("200m"),
-							corev1.ResourceMemory: resource.MustParse("200Mi"),
-						},
-						Requests: corev1.ResourceList{
-							corev1.ResourceCPU:    resource.MustParse("10m"),
-							corev1.ResourceMemory: resource.MustParse("12Mi"),
-						},
-					},
+					Resources: resources,
 					SecurityContext: &corev1.SecurityContext{
 						AllowPrivilegeEscalation: &priviledged,
 						Capabilities: &corev1.Capabilities{

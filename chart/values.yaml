@@ -16,6 +16,10 @@ fullnameOverride: ""
 #     value: ghcr.io/mcsps/busybox:1.0.8
 #   - name: CHECK_IMAGE_PULL_SECRETS
 #     value: regcred,another-regcred
+#   # resources of the check pod container as JSON ResourceRequirements
+#   # (default: requests cpu 10m/memory 12Mi, limits cpu 200m/memory 200Mi)
+#   - name: CHECK_RESOURCES
+#     value: '{"requests":{"cpu":"10m","memory":"12Mi"},"limits":{"memory":"200Mi"}}'
 
 podAnnotations: {}
 
